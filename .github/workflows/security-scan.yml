@@ -1,0 +1,114 @@
+name: Security scan (CodeQL + Semgrep + Gitleaks + OSV)
+
+on:
+  pull_request:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write   # upload SARIF to GitHub code scanning
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # --- CodeQL (semantic SAST) ---
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+
+      - name: Analyze with CodeQL
+        uses: github/codeql-action/analyze@v4
+
+      # --- Semgrep (fast rules/AST SAST) ---
+      - name: Install Semgrep
+        run: |
+          python -m pip install --upgrade pip
+          pip install semgrep
+
+      - name: Run Semgrep (SARIF)
+        run: |
+          semgrep ci --config auto --sarif --sarif-output=semgrep.sarif --metrics=off --disable-version-check || true
+
+      - name: Upload Semgrep SARIF
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+      # --- Gitleaks (secrets) ---
+      - name: Install Gitleaks
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/latest/download/gitleaks_$(uname -s)_x64.tar.gz \
+            | tar -xz
+          sudo mv gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Run Gitleaks (SARIF)
+        run: |
+          gitleaks git . --report-format sarif --report-path gitleaks.sarif --redact --exit-code 0
+
+      - name: Upload Gitleaks SARIF
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+      # --- OSV-Scanner (dependency vulns) ---
+      - name: Install OSV-Scanner
+        uses: google/osv-scanner-action/setup@v2
+
+      - name: Run OSV-Scanner (SARIF)
+        run: |
+          osv-scanner scan --format sarif . > osv.sarif || true
+
+      - name: Upload OSV SARIF
+        uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: osv.sarif
+          category: osv
+
+      # --- One combined comment + gate ---
+      - name: Create summary markdown
+        run: |
+          python scripts/sarif_summary.py semgrep.sarif gitleaks.sarif osv.sarif > security-summary.md
+
+      - name: Post/Update PR comment
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('security-summary.md', 'utf8');
+            const marker = '<!-- security-scan-summary -->';
+            const newBody = `${marker}\n${body}`;
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number, per_page: 100
+            });
+
+            const existing = comments.find(c => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body: newBody });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body: newBody });
+            }
+
+      - name: Fail build if blocking findings exist
+        run: |
+          python scripts/sarif_gate.py semgrep.sarif gitleaks.sarif osv.sarif
