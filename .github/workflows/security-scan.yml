@@ -45,32 +45,32 @@ jobs:
         with:
           sarif_file: semgrep.sarif
           category: semgrep
+      # ---------- Setup Go once (used by gitleaks + osv-scanner) ----------
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
 
-      # --- Gitleaks (secrets) ---
-      - name: Install Gitleaks
+      # ---------- Gitleaks ----------
+      - name: Install Gitleaks (pinned)
         run: |
-          curl -sSL https://github.com/gitleaks/gitleaks/releases/latest/download/gitleaks_$(uname -s)_x64.tar.gz \
-            | tar -xz
-          sudo mv gitleaks /usr/local/bin/gitleaks
+          go install github.com/gitleaks/gitleaks/v8@v8.30.0
+          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
           gitleaks version
 
       - name: Run Gitleaks (SARIF)
         run: |
-          gitleaks git . --report-format sarif --report-path gitleaks.sarif --redact --exit-code 0
+          # v8 CLI uses `detect` (recommended)
+          gitleaks detect --source . --report-format sarif --report-path gitleaks.sarif --redact --exit-code 0
 
       - name: Upload Gitleaks SARIF
         uses: github/codeql-action/upload-sarif@v4
-        if: always()
+        if: always() && hashFiles('gitleaks.sarif') != ''
         with:
           sarif_file: gitleaks.sarif
           category: gitleaks
 
-      # --- OSV-Scanner (dependency vulns) ---
-      - name: Setup Go (for installing osv-scanner)
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.22.x'
-
+      # ---------- OSV-Scanner ----------
       - name: Install OSV-Scanner (pinned)
         run: |
           go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.3.1
@@ -83,7 +83,7 @@ jobs:
 
       - name: Upload OSV SARIF
         uses: github/codeql-action/upload-sarif@v4
-        if: always()
+        if: always() && hashFiles('osv.sarif') != ''
         with:
           sarif_file: osv.sarif
           category: osv
