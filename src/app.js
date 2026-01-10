@@ -5,3 +5,4 @@ function demo(userInput) {
 
 console.log(demo("1+1"));
 const x = 'AKIA1234567890ABCDEF';
+const x = 'AKIA1234567890ABCDEF';
