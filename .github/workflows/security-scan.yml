@@ -45,30 +45,31 @@ jobs:
         with:
           sarif_file: semgrep.sarif
           category: semgrep
-      # ---------- Setup Go once (used by gitleaks + osv-scanner) ----------
+      
+      # ---------- Setup Go (required for go install) ----------
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.22.x"
+          go-version: "1.25.x"
 
-      # ---------- Gitleaks ----------
+      # ---------- Install Gitleaks ----------
       - name: Install Gitleaks (pinned)
         run: |
-          go install github.com/gitleaks/gitleaks/v8@v8.30.0
+          go install github.com/zricethezav/gitleaks/v8@v8.30.0
           echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
           gitleaks version
 
-      - name: Run Gitleaks (SARIF) via Docker
+      # ---------- Run Gitleaks -> SARIF ----------
+      - name: Run Gitleaks (SARIF)
         run: |
-          docker run --rm \
-            -v "${PWD}:/repo" \
-            zricethezav/gitleaks:v8.30.0 \
-            detect --source="/repo" \
-                   --report-format sarif \
-                   --report-path /repo/gitleaks.sarif \
-                   --redact \
-                   --exit-code 0
+          gitleaks detect \
+            --source . \
+            --report-format sarif \
+            --report-path gitleaks.sarif \
+            --redact \
+            --exit-code 0
 
+      # ---------- Upload SARIF to GitHub Code Scanning ----------
       - name: Upload Gitleaks SARIF
         uses: github/codeql-action/upload-sarif@v4
         if: always() && hashFiles('gitleaks.sarif') != ''
