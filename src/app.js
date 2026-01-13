@@ -1,6 +1,12 @@
-function demo(userInput) {
-  // intentionally suspicious for testing the scanners (we'll remove later)
-  return eval(userInput);
+// src/app.js
+const { exec } = require("child_process");
+
+function run(userInput) {
+  // DANGEROUS PATTERN: shell command built from input (command injection risk)
+  exec(`echo ${userInput}`, (err, stdout) => {
+    if (err) console.error(err);
+    else console.log(stdout);
+  });
 }
 
-console.log(demo("1+1"));
+run(process.argv[2] || "hello");
