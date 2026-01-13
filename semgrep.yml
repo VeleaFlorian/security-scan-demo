@@ -1,0 +1,14 @@
+  - id: demo-ssrf-user-controlled-url
+    languages: [javascript, typescript]
+    message: "Potential SSRF: user-controlled URL is requested."
+    severity: ERROR
+    patterns:
+      - pattern-either:
+          - pattern: fetch($URL, ...)
+          - pattern: axios.get($URL, ...)
+          - pattern: axios({ url: $URL, ... })
+      - metavariable-pattern:
+          metavariable: $URL
+          pattern-either:
+            - pattern: req.query.url
+            - pattern: req.body.url

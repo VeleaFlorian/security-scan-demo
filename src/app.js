@@ -1,6 +1,1 @@
-function demo(userInput) {
-  // intentionally suspicious for testing the scanners (we'll remove later)
-  return eval(userInput);
-}
-
-console.log(demo("1+1"));
+require("child_process").exec("echo semgrep-demo");

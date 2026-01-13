@@ -40,6 +40,7 @@ jobs:
       - name: Run Semgrep (SARIF)
         run: |
           semgrep ci --config auto --sarif --sarif-output=semgrep.sarif --metrics=off --disable-version-check || true
+          semgrep scan --config semgrep.yml --sarif --output semgrep.sarif || true
 
       - name: Upload Semgrep SARIF
         uses: github/codeql-action/upload-sarif@v4
