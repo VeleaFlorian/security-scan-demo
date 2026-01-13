@@ -1,6 +1,4 @@
-function demo(userInput) {
-  // intentionally suspicious for testing the scanners (we'll remove later)
-  return eval(userInput);
-}
+const { exec } = require("child_process");
 
-console.log(demo("1+1"));
+// Fake secret for demo (NOT a real key)
+const AWS_ACCESS_KEY_ID = "AKIA1234567890ABCDEF";
