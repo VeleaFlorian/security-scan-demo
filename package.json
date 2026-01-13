@@ -18,6 +18,6 @@
   },
   "homepage": "https://github.com/VeleaFlorian/security-scan-demo#readme",
   "dependencies": {
-    "lodash": "^4.17.21"
+    "lodash": "^4.17.20"
   }
 }
